@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TX Traders</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#f4f5fa;color:#161a2b;font:16px/1.5 system-ui,sans-serif}
+.top{background:#1c1f4a;color:#fff;padding:18px;border-radius:0 0 24px 24px}
+.brand{display:flex;justify-content:space-between;align-items:center;font-weight:800;max-width:604px;margin:auto}
+.tag{font-size:.75rem;background:#ffcf4d;color:#2b2100;padding:3px 10px;border-radius:99px}
+main{max-width:640px;margin:auto;padding:18px 18px 100px}
+h1{font-size:1.7rem;line-height:1.2;margin:8px 0}
+h2{font-size:1.1rem;margin:6px 0 10px}
+p{color:#59607a}
+button{width:100%;margin:14px 0 0;padding:15px;border:0;border-radius:14px;background:#4b4fe0;color:#fff;font-weight:700;font-size:1rem}
+button:disabled{opacity:.45}
+.card{background:#fff;border-radius:16px;padding:16px;margin-top:14px;box-shadow:0 1px 4px #0000000f}
+.warn{background:#fff6dc}
+#status{min-height:1.5em;color:#2e7d55}
+#acct{font-size:1.25rem;font-weight:800;color:#161a2b}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.grid button{margin:0;background:#fff;color:#161a2b;padding:16px 4px;font-size:.8rem;border:2px solid transparent}
+.grid button span{display:block;font-size:1.5rem;color:#4b4fe0;line-height:1.4}
+.grid button.on{border-color:#4b4fe0;background:#eeeeff}
+label{display:block;margin-top:10px;color:#59607a}
+select,input{display:block;width:100%;margin-top:4px;padding:12px;border-radius:12px;border:1px solid #d8dbe8;background:#fff;color:#161a2b;font-size:1rem}
+.row{display:flex;gap:10px}
+#a{background:#14875a}#b{background:#d6435b}
+#result{margin-top:10px;font-weight:700;color:#161a2b}
+li{list-style:none;padding:10px 0;border-bottom:1px solid #eef0f6}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #e2e4ee}
+nav button{margin:0;border-radius:0;background:none;color:#59607a;font-size:.8rem;padding:14px 0}
+nav button.on{color:#4b4fe0}
+[hidden]{display:none!important}
+/* black, white and blue theme */
+body{background:#000;color:#fff}
+.top{background:#000;border-bottom:1px solid #222;border-radius:0}
+.tag{background:#fff;color:#000}
+p,label,nav button{color:#c9ced8}
+.card,.warn{background:#111;border:1px solid #262626}
+#acct,#result,#status{color:#fff}
+button{background:#1463ff;color:#fff}
+.grid button{background:#1463ff;color:#fff}
+.grid button span{color:#fff}
+.grid button.on{background:#0a3fb0;border-color:#fff}
+select,input{background:#000;color:#fff;border-color:#333}
+#a{background:#1463ff}#b{background:#fff;color:#000}
+li{border-color:#262626}
+nav{background:#000;border-color:#222}
+nav button{background:none}
+nav button.on{color:#4d8dff}
+</style>
+</head>
+<body>
+<div class="top"><div class="brand"><span>TX Traders</span><span class="tag">DEMO ONLY</span></div></div>
+<main>
+<section id="home">
+  <h1>Automated trading, with you in control</h1>
+  <p>Log in securely on Deriv. We never see your password.</p>
+  <button id="login">Log in with Deriv</button>
+  <p id="status" role="status"></p>
+  <div class="card" id="account" hidden><p>Demo balance</p><p id="acct"></p></div>
+  <div class="card warn"><h2>Risk warning</h2><p>Trading is high risk and you can lose your money. Bots do not guarantee profit. This app may add a markup to each trade.</p></div>
+</section>
+
+<section id="tradeTab" hidden>
+  <p id="needLogin" class="card">Log in on the Home tab to trade.</p>
+  <div id="trade" hidden>
+    <h2>Trade types</h2>
+    <div class="grid" id="types"></div>
+    <div class="card">
+      <label>Market<select id="market"></select></label>
+      <p>Live price: <b id="price">-</b></p>
+      <label id="digitRow" hidden>Digit<select id="digit"></select></label>
+      <label id="barrierRow" hidden>Barrier (distance from price)<input id="barrier" value="+0.1"></label>
+      <label>Stake (max 10)<input id="stake" type="number" min="0.35" max="10" step="0.01" value="1"></label>
+      <label>Duration in ticks<input id="ticks" type="number" min="1" max="10" value="5"></label>
+      <div class="row"><button id="a"></button><button id="b"></button></div>
+      <p id="result" role="status"></p>
+    </div>
+  </div>
+</section>
+
+<section id="bots" hidden><div class="card"><h2>Bots</h2><p>Coming soon. Manual demo trades need to work first.</p></div></section>
+<section id="history" hidden><div class="card"><h2>Trades this session</h2><ul id="list"><li id="none">No trades yet.</li></ul></div></section>
+</main>
+<nav>
+  <button data-tab="home" class="on">Home</button>
+  <button data-tab="tradeTab">Trade</button>
+  <button data-tab="bots">Bots</button>
+  <button data-tab="history">History</button>
+</nav>
+<script>
+// From your Deriv app registration
+const CLIENT_ID = "35l6uhtEv5FsKmmvQHllW";
+const REDIRECT_URI = "https://txtraders.github.io/"; // must match Deriv exactly
+
+const say = t => document.getElementById("status").textContent = t;
+const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+  .replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const random = () => b64(crypto.getRandomValues(new Uint8Array(32)));
+
+document.getElementById("login").onclick = async () => {
+  if (CLIENT_ID.startsWith("PASTE")) return say("Login is not set up yet.");
+  const verifier = random(), state = random();
+  sessionStorage.setItem("verifier", verifier);
+  sessionStorage.setItem("state", state);
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  location.href = "https://auth.deriv.com/oauth2/auth?" + new URLSearchParams({
+    response_type: "code", client_id: CLIENT_ID, redirect_uri: REDIRECT_URI,
+    scope: "trade", state, code_challenge: b64(hash), code_challenge_method: "S256"
+  });
+};
+
+async function showDemo(token) {
+  const box = document.getElementById("account");
+  const out = document.getElementById("acct");
+  box.hidden = false;
+  out.textContent = "Loading balance...";
+  try {
+    const res = await fetch("https://api.derivws.com/trading/v1/options/accounts", {
+      headers: { Authorization: "Bearer " + token }
+    });
+    if (!res.ok) throw new Error("Error " + res.status);
+    const demo = ((await res.json()).data || []).find(a => a.account_type === "demo");
+    out.textContent = demo
+      ? demo.account_id + ": " + Number(demo.balance).toFixed(2) + " " + demo.currency
+      : "No demo Options account found.";
+    if (demo) await startTrading(token, demo);
+  } catch (e) {
+    out.textContent = "Could not load balance (" + e.message + ").";
+  }
+}
+
+const $ = id => document.getElementById(id);
+let ws, currency, busy = false;
+const send = m => ws.send(JSON.stringify(m));
+const result = t => $("result").textContent = t;
+const lock = v => { busy = v; $("a").disabled = $("b").disabled = v; };
+
+for (let i = 0; i <= 9; i++) $("digit").add(new Option(i, i, false, i === 5));
+
+const TYPES = [
+  ["Rise / Fall", "↗↘", "CALL", "PUT", "Rise", "Fall", ""],
+  ["Higher / Lower", "⤒⤓", "CALL", "PUT", "Higher", "Lower", "barrier"],
+  ["Matches / Differs", "=≠", "DIGITMATCH", "DIGITDIFF", "Matches", "Differs", "digit"],
+  ["Even / Odd", "▦▲", "DIGITEVEN", "DIGITODD", "Even", "Odd", ""],
+  ["Over / Under", "△▽", "DIGITOVER", "DIGITUNDER", "Over", "Under", "digit"],
+  ["Touch / No Touch", "◉○", "ONETOUCH", "NOTOUCH", "Touch", "No Touch", "barrier"]
+];
+let type = TYPES[0];
+function pick(t, button) {
+  type = t;
+  $("types").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === button));
+  $("a").textContent = t[4];
+  $("b").textContent = t[5];
+  $("digitRow").hidden = t[6] !== "digit";
+  $("barrierRow").hidden = t[6] !== "barrier";
+}
+function tile(name, icon) {
+  const button = document.createElement("button");
+  const mark = document.createElement("span");
+  mark.textContent = icon;
+  button.append(mark, name);
+  $("types").append(button);
+  return button;
+}
+TYPES.forEach((t, i) => {
+  const button = tile(t[0], t[1]);
+  button.onclick = () => pick(t, button);
+  if (!i) pick(t, button);
+});
+["Accumulators", "Multipliers", "Vanillas", "Turbos"].forEach(n => tile(n + " (Soon)", "…").disabled = true);
+
+document.querySelectorAll("nav button").forEach(button => button.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === button));
+  document.querySelectorAll("section").forEach(x => x.hidden = x.id !== button.dataset.tab);
+});
+
+function watchPrice() {
+  $("price").textContent = "-";
+  send({ forget_all: "ticks" });
+  send({ ticks: $("market").value, subscribe: 1 });
+}
+$("market").onchange = watchPrice;
+
+async function startTrading(token, demo) {
+  const res = await fetch("https://api.derivws.com/trading/v1/options/accounts/" + demo.account_id + "/otp", {
+    method: "POST", headers: { Authorization: "Bearer " + token }
+  });
+  if (!res.ok) throw new Error("Trading connection " + res.status);
+  const url = (await res.json()).data.url;
+  if (!url.includes("/ws/demo")) throw new Error("Not a demo connection");
+  currency = demo.currency;
+  $("trade").hidden = false;
+  $("needLogin").hidden = true;
+  lock(true);
+  ws = new WebSocket(url);
+  const ping = setInterval(() => ws.readyState === 1 && send({ ping: 1 }), 30000);
+  ws.onopen = () => send({ active_symbols: "brief" });
+  ws.onclose = () => { clearInterval(ping); lock(true); result("Disconnected. Log in again."); };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.error) {
+      result(m.error.message);
+      if (m.msg_type === "proposal" || m.msg_type === "buy") lock(false);
+      return;
+    }
+    if (m.msg_type === "active_symbols") {
+      $("market").textContent = "";
+      m.active_symbols
+        .filter(x => /volatility|jump|step/i.test(x.underlying_symbol_name))
+        .sort((x, y) => x.underlying_symbol_name.localeCompare(y.underlying_symbol_name, undefined, { numeric: true }))
+        .forEach(x => $("market").add(new Option(x.underlying_symbol_name, x.underlying_symbol)));
+      if (!$("market").value) return result("No markets found.");
+      lock(false);
+      watchPrice();
+    }
+    if (m.msg_type === "tick" && m.tick.symbol === $("market").value) {
+      $("price").textContent = m.tick.quote.toFixed(m.tick.pip_size ?? 2);
+    }
+    if (m.msg_type === "proposal") send({ buy: m.proposal.id, price: m.proposal.ask_price });
+    if (m.msg_type === "buy") {
+      result("Bought for " + m.buy.buy_price + " " + currency + ". Waiting...");
+      send({ proposal_open_contract: 1, contract_id: m.buy.contract_id, subscribe: 1 });
+    }
+    if (m.msg_type === "proposal_open_contract" && m.proposal_open_contract.is_sold) {
+      const c = m.proposal_open_contract;
+      result((c.status === "won" ? "Won " : "Lost ") + Number(c.profit).toFixed(2) + " " + currency);
+      $("none")?.remove();
+      const item = document.createElement("li");
+      item.textContent = $("result").textContent;
+      $("list").prepend(item);
+      if (m.subscription) send({ forget: m.subscription.id });
+      send({ balance: 1 });
+      lock(false);
+    }
+    if (m.msg_type === "balance") {
+      $("acct").textContent = demo.account_id + ": " + Number(m.balance.balance).toFixed(2) + " " + currency;
+    }
+  };
+}
+
+function trade(side) {
+  if (busy || !ws || ws.readyState !== 1) return;
+  const stake = Number($("stake").value), ticks = Number($("ticks").value);
+  if (!(stake >= 0.35 && stake <= 10)) return result("Stake must be 0.35 to 10.");
+  if (!(Number.isInteger(ticks) && ticks >= 1 && ticks <= 10)) return result("Ticks must be 1 to 10.");
+  const request = {
+    proposal: 1, amount: stake, basis: "stake", currency, contract_type: type[2 + side],
+    underlying_symbol: $("market").value, duration: ticks, duration_unit: "t"
+  };
+  if (type[6]) request.barrier = $(type[6]).value.trim();
+  lock(true);
+  result("Sending...");
+  send(request);
+}
+$("a").onclick = () => trade(0);
+$("b").onclick = () => trade(1);
+
+(async () => {
+  const q = new URLSearchParams(location.search);
+  if (!q.get("code")) return;
+  history.replaceState({}, "", location.pathname);
+  if (q.get("state") !== sessionStorage.getItem("state")) return say("Login check failed. Try again.");
+  try {
+    const res = await fetch("https://auth.deriv.com/oauth2/token", {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "authorization_code", client_id: CLIENT_ID, code: q.get("code"),
+        code_verifier: sessionStorage.getItem("verifier"), redirect_uri: REDIRECT_URI
+      })
+    });
+    const data = await res.json();
+    if (!data.access_token) return say("Login failed. Try again.");
+    say("Logged in successfully.");
+    await showDemo(data.access_token);
+  } catch (e) {
+    say("Could not complete login.");
+  }
+})();
+</script>
+</body>
+</html>
